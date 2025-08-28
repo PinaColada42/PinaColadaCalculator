@@ -1,0 +1,347 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>The Piña Colada Calculator</title>
+
+<!-- Fonts: crisp curly for title, chunky bold for digits -->
+<link href="https://fonts.googleapis.com/css2?family=Henny+Penny&family=Baloo+2:wght@700;800&display=swap" rel="stylesheet">
+
+<style>
+/* Tropical animated background */
+body{
+  background: linear-gradient(135deg,#FF9B2F,#FF3DAF,#FFD72F,#7DFF57);
+  background-size: 300% 300%;
+  animation: bgShift 10s infinite alternate;
+  font-family: 'Baloo 2', system-ui, sans-serif;
+  height:100vh; margin:0;
+  display:flex; align-items:center; justify-content:center;
+  overflow:hidden;
+}
+@keyframes bgShift{ 0%{background-position:left top} 100%{background-position:right bottom} }
+
+/* Calculator card */
+.calculator{
+  width:360px;
+  background: linear-gradient(180deg,#fff6cc,#ffe5f5);
+  border-radius:30px;
+  padding:25px;
+  box-shadow:0 12px 25px rgba(0,0,0,.30);
+  position:relative; z-index:1;
+}
+
+/* Display */
+.display{
+  height:64px;
+  background:#fff;
+  border-radius:15px;
+  padding:12px 16px;
+  border:3px solid #FFD72F;
+  font-size:2.4rem;
+  text-align:right;
+  overflow:hidden;
+  font-weight:800;
+}
+
+/* Grid layout */
+.buttons{
+  margin-top:18px;
+  display:grid;
+  grid-template-columns:repeat(4,1fr);
+  grid-auto-rows:80px;
+  gap:12px;
+}
+
+/* Base button + glow */
+button{
+  border:none; border-radius:50%;
+  display:flex; align-items:center; justify-content:center;
+  font-family:'Baloo 2', system-ui, sans-serif;
+  font-weight:800; font-size:1.7rem;
+  cursor:pointer; position:relative;
+  transition:transform .1s, box-shadow .2s, filter .2s;
+  box-shadow:0 0 10px rgba(255,255,255,.35);
+}
+button:hover{ box-shadow:0 0 16px rgba(255,255,255,.7), 0 0 30px currentColor }
+button:active{ transform:scale(.92) rotate(-3deg); box-shadow:0 0 25px currentColor, inset 0 2px 8px rgba(0,0,0,.45) }
+
+/* “Juice pop” ripple on press (JS toggles .press) */
+button.press::after{
+  content:""; position:absolute; inset:-4px; border-radius:50%;
+  box-shadow:0 0 0 0 rgba(255,255,255,.95);
+  animation:pop .35s ease-out forwards;
+}
+@keyframes pop{ to{ box-shadow:0 0 0 18px rgba(255,255,255,0) } }
+button.press{ animation:twist .22s ease-out }
+@keyframes twist{ 50%{ transform:scale(.92) rotate(8deg) } }
+
+/* ===== Real citrus slices (segments + pith + peel) ===== */
+.number{
+  --flesh:#FFE55C;   /* default lemon */
+  --peel:#FFB400;
+  --pith:#FFFFFF;
+  color:#FF3DAF;
+  text-shadow:1px 1px 0 #fff, 0 0 8px rgba(255,255,255,.35);
+  background:
+    radial-gradient(circle at 50% 50%, transparent 0 58%, var(--pith) 58% 66%, transparent 66%),
+    radial-gradient(circle at 50% 50%, transparent 0 66%, var(--peel) 66% 100%),
+    repeating-conic-gradient(var(--flesh) 0 58deg, rgba(255,255,255,.95) 58deg 61deg);
+  filter:saturate(1.1);
+}
+.number.orange{ --flesh:#FFA643; --peel:#D96A00 }
+.number.lime  { --flesh:#B6FF72; --peel:#00B339 }
+
+/* Operators / equals / clear */
+.operator{ background:#FFD72F; color:#111; font-size:1.9rem }
+.equals{ background:#7DFF57; color:#111 }
+.clear{ background:#FF5959; color:#fff }
+
+/* ===== Intro splash (~5s total) ===== */
+#intro-screen{
+  position:fixed; inset:0;
+  background:linear-gradient(135deg,#FF3DAF,#FFD72F);
+  display:flex; align-items:center; justify-content:center; flex-direction:column;
+  padding:4vh 4vw;
+  z-index:9999;
+  animation:fadeOut 1.5s ease forwards;
+  animation-delay:3.5s; /* 3.5s show + 1.5s fade ≈ 5s */
+}
+@keyframes fadeOut{ to{ opacity:0; visibility:hidden } }
+
+/* Stacked title block */
+.title-block{
+  max-width:92vw;
+  display:grid;
+  grid-template-rows:auto auto auto;
+  row-gap:0.15em;
+  justify-items:center;
+  align-items:center;
+  position:relative; z-index:2;
+}
+
+/* Lines */
+.title-row{
+  display:flex; align-items:center; justify-content:center; gap:.35em;
+  white-space:nowrap;
+  font-family:'Henny Penny', cursive;
+  text-rendering:geometricPrecision; -webkit-font-smoothing:antialiased;
+}
+.title-row.the { font-size: clamp(28px, 4.2vw, 44px); letter-spacing:.5px }
+.title-row.big { font-size: clamp(44px, 8vw, 96px) }
+
+/* Icons beside text */
+.icon{
+  font-size:.9em;
+  filter: drop-shadow(0 2px 3px rgba(0,0,0,.35));
+  pointer-events:none;
+}
+.icon.left{ transform:rotate(-12deg) translateY(2px); margin-right:.15em }
+.icon.right{ transform:rotate(8deg) translateY(6px) translateX(6px); margin-left:.25em } /* nudged coconut */
+
+/* Layered crisp text (outline behind + gradient fill on top) */
+.title-stack{ position:relative; display:inline-block }
+.title-outline, .title-fill{
+  position:absolute; inset:0; white-space:nowrap; pointer-events:none;
+}
+.title-outline{ -webkit-text-fill-color:transparent; -webkit-text-stroke:3px #ffffff }
+.title-fill{
+  background:linear-gradient(90deg,#FF3DAF,#FFD72F);
+  -webkit-background-clip:text; -webkit-text-fill-color:transparent;
+}
+
+/* Twinkles */
+.twinkles{ position:absolute; inset:0; pointer-events:none; z-index:1 }
+.twinkles span{
+  position:absolute; font-size:28px; line-height:1;
+  color:#fff; opacity:0;
+  text-shadow:
+    0 0 8px rgba(255,255,255,.9),
+    0 0 14px rgba(255,215,0,.7),
+    0 0 24px rgba(255,149,0,.45);
+  animation:twinkle 2.2s ease-in-out infinite;
+}
+@keyframes twinkle{
+  0% { transform:scale(.4) rotate(0deg); opacity:0 }
+  20%{ opacity:1 }
+  50%{ transform:scale(1) rotate(180deg); opacity:.95 }
+  80%{ opacity:0 }
+  100%{ transform:scale(.4) rotate(360deg); opacity:0 }
+}
+/* 20 sparkles placed + staggered */
+.twinkles span:nth-child(1){ top:20%; left:18%; animation-delay:.1s }
+.twinkles span:nth-child(2){ top:16%; left:62%; animation-delay:.25s }
+.twinkles span:nth-child(3){ top:28%; left:80%; animation-delay:.45s }
+.twinkles span:nth-child(4){ top:50%; left:14%; animation-delay:.6s }
+.twinkles span:nth-child(5){ top:62%; left:72%; animation-delay:.8s }
+.twinkles span:nth-child(6){ top:30%; left:48%; animation-delay:1.0s }
+.twinkles span:nth-child(7){ top:70%; left:40%; animation-delay:1.15s }
+.twinkles span:nth-child(8){ top:42%; left:10%; animation-delay:1.3s }
+.twinkles span:nth-child(9){ top:12%; left:40%; animation-delay:1.45s }
+.twinkles span:nth-child(10){ top:74%; left:85%; animation-delay:1.6s }
+.twinkles span:nth-child(11){ top:24%; left:30%; animation-delay:1.75s }
+.twinkles span:nth-child(12){ top:18%; left:76%; animation-delay:1.9s }
+.twinkles span:nth-child(13){ top:36%; left:68%; animation-delay:2.05s }
+.twinkles span:nth-child(14){ top:56%; left:26%; animation-delay:2.2s }
+.twinkles span:nth-child(15){ top:66%; left:60%; animation-delay:2.35s }
+.twinkles span:nth-child(16){ top:32%; left:58%; animation-delay:2.5s }
+.twinkles span:nth-child(17){ top:68%; left:18%; animation-delay:2.65s }
+.twinkles span:nth-child(18){ top:40%; left:86%; animation-delay:2.8s }
+.twinkles span:nth-child(19){ top:12%; left:12%; animation-delay:2.95s }
+.twinkles span:nth-child(20){ top:78%; left:72%; animation-delay:3.1s }
+</style>
+</head>
+<body>
+
+<!-- INTRO / SPLASH -->
+<div id="intro-screen">
+  <div class="title-block">
+    <div class="title-row the">
+      <span class="title-stack">
+        <span class="title-outline">The</span>
+        <span class="title-fill">The</span>
+      </span>
+    </div>
+
+    <div class="title-row big">
+      <span class="icon left">🍍</span>
+      <span class="title-stack">
+        <span class="title-outline">Piña Colada</span>
+        <span class="title-fill">Piña Colada</span>
+      </span>
+      <span class="icon right">🥥</span>
+    </div>
+
+    <div class="title-row big">
+      <span class="title-stack">
+        <span class="title-outline">Calculator</span>
+        <span class="title-fill">Calculator</span>
+      </span>
+    </div>
+  </div>
+
+  <!-- Y2K twinkles -->
+  <div class="twinkles" aria-hidden="true">
+    <span>✦</span><span>✦</span><span>✦</span><span>✦</span><span>✦</span>
+    <span>✦</span><span>✦</span><span>✦</span><span>✦</span><span>✦</span>
+    <span>✦</span><span>✦</span><span>✦</span><span>✦</span><span>✦</span>
+    <span>✦</span><span>✦</span><span>✦</span><span>✦</span><span>✦</span>
+  </div>
+</div>
+
+<!-- CALCULATOR -->
+<div class="calculator">
+  <div class="display" id="display">0</div>
+
+  <div class="buttons">
+    <button class="clear">C</button>
+    <button class="operator">÷</button>
+    <button class="operator">×</button>
+    <button class="operator">−</button>
+
+    <button class="number">7</button>
+    <button class="number">8</button>
+    <button class="number">9</button>
+    <button class="operator">+</button>
+
+    <button class="number">4</button>
+    <button class="number">5</button>
+    <button class="number">6</button>
+    <button class="equals">=</button>
+
+    <button class="number">1</button>
+    <button class="number">2</button>
+    <button class="number">3</button>
+    <button class="number">0</button>
+  </div>
+</div>
+
+<script>
+const display = document.getElementById('display');
+const buttons = document.querySelectorAll('.buttons button');
+let current = "";
+
+/* Alternate fruit flavors for number buttons */
+const nums = document.querySelectorAll('.number');
+const fruitCycle = ['lemon','orange','lime'];
+nums.forEach((btn,i)=>{
+  const flavor = fruitCycle[i % fruitCycle.length];
+  if (flavor !== 'lemon') btn.classList.add(flavor); // lemon is default style
+});
+
+/* WebAudio twinkle (autoplay-safe) */
+let audioCtx;
+function ensureAudio(){
+  if (!audioCtx) audioCtx = new (window.AudioContext||window.webkitAudioContext)();
+  if (audioCtx.state === 'suspended') audioCtx.resume();
+}
+function playTwinkle(){
+  try{
+    ensureAudio();
+    const ctx = audioCtx;
+    const t = ctx.currentTime + 0.01;
+    const master = ctx.createGain();
+    master.gain.setValueAtTime(0.0001, t);
+    master.gain.exponentialRampToValueAtTime(0.25, t+0.03);
+    master.gain.exponentialRampToValueAtTime(0.0001, t+0.6);
+    master.connect(ctx.destination);
+
+    const notes = [880, 1320, 1760];
+    notes.forEach((f,i)=>{
+      const osc = ctx.createOscillator();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(f, t + 0.02*i);
+      osc.frequency.exponentialRampToValueAtTime(f*1.4, t + 0.16 + 0.02*i);
+      osc.connect(master);
+      osc.start(t + 0.02*i);
+      osc.stop(t + 0.6 + 0.02*i);
+    });
+  }catch(e){}
+}
+setTimeout(playTwinkle, 500);
+['touchstart','mousedown','keydown'].forEach(evt=>{
+  window.addEventListener(evt, function once(){
+    playTwinkle();
+    window.removeEventListener(evt, once);
+  }, {once:true});
+});
+
+/* Buttons + math + twinkle on equals */
+buttons.forEach(btn=>{
+  btn.addEventListener('click', ()=>{
+    // visual ripple / twist
+    btn.classList.remove('press'); void btn.offsetWidth; btn.classList.add('press');
+
+    const value = btn.textContent.trim();
+
+    if (btn.classList.contains('clear')) {
+      current = "";
+      display.textContent = "0";
+      return;
+    }
+    if (btn.classList.contains('equals')) {
+      try{
+        const expr = current
+          .replace(/÷/g,'/')
+          .replace(/×/g,'*')
+          .replace(/−/g,'-')
+          .replace(/[^0-9+\-*/().]/g,'');
+        if (!expr) return;
+        const result = Function('"use strict"; return ('+expr+')')();
+        current = String(result);
+        display.textContent = current;
+        playTwinkle();
+      }catch{
+        display.textContent = "Error";
+        current = "";
+      }
+      return;
+    }
+
+    current += value;
+    display.textContent = current;
+  });
+});
+</script>
+</body>
+</html>
